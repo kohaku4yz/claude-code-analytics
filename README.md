@@ -26,7 +26,7 @@ $ python3 cost.py
   ...
 
   Total API cost:   $1,986.74
-  You paid:         -$20.00 (Pro)
+  You paid:         -$100.00 (Max)
   ═════════════════════════════════════════
   Net value:        $1,966.74
 ```
@@ -53,8 +53,8 @@ $ python3 efficiency.py
   │  tool_use wrapper:   ~186 chars (output)     │
   │  tool_result:        ~130 chars (input)      │
   │  channel flag:       ~161 chars (input)      │
-  │  ────────────────────────────────             │
-  │  Total:              ~477 chars per message   │
+  │  ────────────────────────────────            │
+  │  Total:              ~477 chars per message  │
   │                                              │
   │  Direct stdout (PWA/Terminal): 0 overhead    │
   └──────────────────────────────────────────────┘
