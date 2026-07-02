@@ -48,8 +48,15 @@ SUBSCRIPTION_COST = {"max": 100.0, "pro": 20.0}
 
 
 def find_session_files(session_dir: str) -> list[str]:
-    """Find top-level session JSONL files (excludes subagent/tool-result subdirs)."""
-    return glob.glob(os.path.join(session_dir, "*.jsonl"))
+    """Find session JSONL files (excludes subagent/tool-result subdirs).
+
+    Supports both layouts: flat (projects/*.jsonl) and per-project
+    subdirs (projects/<project>/*.jsonl). Deeper levels are subagent
+    or tool-result dirs and stay excluded.
+    """
+    return glob.glob(os.path.join(session_dir, "*.jsonl")) + glob.glob(
+        os.path.join(session_dir, "*", "*.jsonl")
+    )
 
 
 def detect_model(filepath: str) -> str:
