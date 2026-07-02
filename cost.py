@@ -170,6 +170,11 @@ def parse_args():
         help="UTC offset in hours for display (e.g., 9 for JST, -5 for EST). Default: local timezone",
     )
     parser.add_argument(
+        "--no-cache-read",
+        action="store_true",
+        help="Price cache-read tokens at $0 (subscription-style accounting)",
+    )
+    parser.add_argument(
         "-v", "--verbose", action="store_true", help="Show top sessions"
     )
     parser.add_argument(
@@ -208,6 +213,8 @@ def main():
         day_str = mtime.strftime("%Y-%m-%d")
         model = args.model or detect_model(f)
         pricing = MODEL_PRICING.get(model, MODEL_PRICING["opus"])
+        if args.no_cache_read:
+            pricing = {**pricing, "cache_read": 0.0}
         cost = tokens_to_cost(stats, pricing)
 
         if cost < 0.01:

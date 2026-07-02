@@ -37,6 +37,7 @@ $ python3 cost.py
 --model MODEL    Override model: opus, sonnet, haiku, fable (default: auto-detect)
 --plan PLAN      Subscription: pro ($20) or max ($100) (default: pro)
 --tz-offset N    UTC offset in hours (e.g., 9 for JST, -5 for EST)
+--no-cache-read  Price cache-read tokens at $0 (subscription-style accounting)
 -v, --verbose    Show top 10 most expensive sessions
 --json           Output as JSON
 ```
