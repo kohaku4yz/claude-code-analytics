@@ -10,7 +10,6 @@ Reads session JSONL files and calculates the effective content ratio.
 """
 
 import json
-import glob
 import os
 import sys
 import argparse
@@ -20,9 +19,7 @@ from pathlib import Path
 DEFAULT_SESSION_DIR = os.path.expanduser("~/.claude/projects")
 
 
-def find_session_files(session_dir: str) -> list[str]:
-    """Find top-level session JSONL files (excludes subagent/tool-result subdirs)."""
-    return glob.glob(os.path.join(session_dir, "*.jsonl"))
+from cost import find_session_files  # flat and per-project session layouts
 
 
 def analyze_session(filepath: str) -> dict:

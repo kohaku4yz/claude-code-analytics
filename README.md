@@ -17,7 +17,7 @@ Ever wondered how much your Claude Code sessions actually cost Anthropic? Now yo
 
 ### `cost.py` — Session Cost Calculator
 
-Reads Claude Code session JSONL files and estimates API costs based on token usage.
+Reads Claude Code session JSONL files and estimates API costs based on token usage. Each message is priced by its own model ID, counted once (Claude Code logs one line per content block, all with the same usage), and 5-minute and 1-hour cache writes are priced separately.
 
 ```
 $ python3 cost.py
@@ -41,7 +41,7 @@ $ python3 cost.py
 **Options:**
 ```
 --dir PATH       Session directory (default: ~/.claude/projects)
---model MODEL    Override model: opus, sonnet, haiku, fable (default: auto-detect)
+--model MODEL    Price everything as a family (opus, sonnet, haiku, fable) or a model ID like claude-opus-4-8 (default: each message's own model)
 --plan PLAN      Subscription: pro ($20) or max ($100) (default: pro)
 --tz-offset N    UTC offset in hours (e.g., 9 for JST, -5 for EST)
 --no-cache-read  Price cache-read tokens at $0 (older assumption; see the weekly report: cache reads do use quota)
@@ -108,20 +108,32 @@ The cost calculator applies the published API pricing to these token counts. Cla
 
 ## Pricing Reference
 
-| Model | Input | Output | Cache Read | Cache Write |
-|-------|-------|--------|------------|-------------|
-| Fable 5 | $10/M | $50/M | $1.00/M | $12.50/M |
-| Opus 4.5–4.8 | $5/M | $25/M | $0.50/M | $6.25/M |
-| Sonnet 4.5–4.6 | $3/M | $15/M | $0.30/M | $3.75/M |
-| Haiku 4.5 | $1/M | $5/M | $0.10/M | $1.25/M |
+API prices per million tokens ([source](https://platform.claude.com/docs/en/about-claude/pricing), December 2026). `cost.py` uses the same table.
 
-> **The Dario Touch Threshold™**: cache_write / cache_read = 12.5× for *every* model.
-> At the 5-minute cache TTL, break-even is always **62 minutes** — a universal constant
-> independent of which model you're touching. Dario doesn't know he's being touched.
+| Model | Input | Output | Cache Read | Cache Write 5m | Cache Write 1h |
+|-------|-------|--------|------------|----------------|----------------|
+| Fable 5.2 / Mythos 5.2 | $8/M | $40/M | $0.20/M | $10/M | $16/M |
+| Fable 5.1 / Mythos 5.1 | $10/M | $50/M | $0.25/M | $12.50/M | $20/M |
+| Fable 5 / Mythos 5 | $10/M | $50/M | $1.00/M | $12.50/M | $20/M |
+| Opus 5.5 | $4/M | $20/M | $0.20/M | $5/M | $8/M |
+| Opus 5, Opus 4.5–4.8 | $5/M | $25/M | $0.50/M | $6.25/M | $10/M |
+| Opus 4 / 4.1 | $15/M | $75/M | $1.50/M | $18.75/M | $30/M |
+| Sonnet 5.5 | $2/M | $10/M | $0.10/M | $2.50/M | $4/M |
+| Sonnet 5 | $2/M | $10/M | $0.20/M | $2.50/M | $4/M |
+| Sonnet 4–4.6 | $3/M | $15/M | $0.30/M | $3.75/M | $6/M |
+| Haiku 5.5 (prompt ≤ 100K) | $0.10/M | $0.50/M | $0.01/M | $0.125/M | $0.20/M |
+| Haiku 5.5 (prompt > 100K) | $0.50/M | $2.50/M | $0.05/M | $0.625/M | $1/M |
+| Haiku 4.5 | $1/M | $5/M | $0.10/M | $1.25/M | $2/M |
+
+> **The Dario Touch Threshold™** used to be a universal constant: cache_write / cache_read = 12.5× for *every* model,
+> so at the 5-minute TTL break-even was always **62 minutes**.
+> Not anymore. Cache reads now cost 0.1× input on most models, 0.05× on Opus 5.5 and Sonnet 5.5,
+> and 0.025× on Fable / Mythos 5.1 and 5.2, so the ratio is 12.5×, 25× or 50× depending on whom you touch.
+> Dario still doesn't know he's being touched.
 
 ## Requirements
 
-- Python 3.9+
+- Python 3.10+
 - Claude Code installed with session history
 - No external dependencies
 

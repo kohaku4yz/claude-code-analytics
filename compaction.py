@@ -9,7 +9,6 @@ This script finds all compaction events and estimates their cost.
 """
 
 import json
-import glob
 import os
 import sys
 import argparse
@@ -18,20 +17,9 @@ from pathlib import Path
 
 DEFAULT_SESSION_DIR = os.path.expanduser("~/.claude/projects")
 
-# Pricing per 1M tokens (USD)
-MODEL_PRICING = {
-    "opus": {"input": 5.0, "output": 25.0},
-    "sonnet": {"input": 3.0, "output": 15.0},
-    "haiku": {"input": 1.0, "output": 5.0},
-    "fable": {"input": 10.0, "output": 50.0},
-}
+from cost import PRICES, find_session_files, resolve_model  # one price table and file finder for every tool
 
 SUMMARY_RATIO = 0.05  # summary output is roughly 5% of input tokens
-
-
-def find_session_files(session_dir: str) -> list[str]:
-    """Find top-level session JSONL files (excludes subagent/tool-result subdirs)."""
-    return glob.glob(os.path.join(session_dir, "*.jsonl"))
 
 
 def find_compactions(filepath: str, tz) -> list[dict]:
@@ -92,7 +80,7 @@ def find_compactions(filepath: str, tz) -> list[dict]:
 
 def estimate_compact_cost(pre_tokens: int, model: str = "opus") -> dict:
     """Estimate the cost of a single compaction."""
-    pricing = MODEL_PRICING.get(model, MODEL_PRICING["opus"])
+    pricing = PRICES[resolve_model(model)]
     est_output = int(pre_tokens * SUMMARY_RATIO)
     cost = (pre_tokens * pricing["input"] + est_output * pricing["output"]) / 1_000_000
     return {"input": pre_tokens, "output": est_output, "cost": cost}
@@ -106,8 +94,7 @@ def estimate_tail_cost(
     The tail is re-sent as input on every subsequent turn.
     Assumes most re-reads hit the prompt cache.
     """
-    pricing = MODEL_PRICING.get(model, MODEL_PRICING["opus"])
-    cache_read_price = pricing["input"] * 0.1  # cache reads ~10% of input price
+    cache_read_price = PRICES[resolve_model(model)]["cache_read"]
     return (post_tokens * cache_read_price * subsequent_turns) / 1_000_000
 
 
@@ -122,9 +109,8 @@ def parse_args():
     )
     parser.add_argument(
         "--model",
-        choices=list(MODEL_PRICING.keys()),
         default="opus",
-        help="Model used for compaction (default: opus)",
+        help="Model used for compaction: a family or a model ID such as claude-opus-4-8 (default: opus = newest Opus)",
     )
     parser.add_argument(
         "--tz-offset",

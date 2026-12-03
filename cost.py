@@ -15,33 +15,81 @@ import argparse
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
-# Pricing per 1M tokens (USD) — https://docs.anthropic.com/en/docs/about-claude/models
-MODEL_PRICING = {
-    "opus": {
-        "input": 5.0,
-        "output": 25.0,
-        "cache_read": 0.50,
-        "cache_create": 6.25,
-    },
-    "sonnet": {
-        "input": 3.0,
-        "output": 15.0,
-        "cache_read": 0.30,
-        "cache_create": 3.75,
-    },
-    "haiku": {
-        "input": 1.0,
-        "output": 5.0,
-        "cache_read": 0.10,
-        "cache_create": 1.25,
-    },
-    "fable": {
-        "input": 10.0,
-        "output": 50.0,
-        "cache_read": 1.0,
-        "cache_create": 12.50,
-    },
+# Pricing per 1M tokens (USD) — https://platform.claude.com/docs/en/about-claude/pricing
+# Keys are model-ID prefixes; a session's own model ID picks the row (longest prefix wins).
+# Cache writes: 5-minute = 1.25x input, 1-hour = 2x input. Cache reads are no longer 0.1x
+# everywhere: 0.05x on Opus 5.5 / Sonnet 5.5, 0.025x on Fable / Mythos 5.1 and 5.2.
+def _row(inp, out, read):
+    return {"input": inp, "output": out, "cache_read": read,
+            "write_5m": inp * 1.25, "write_1h": inp * 2}
+
+
+PRICES = {
+    "claude-fable-5-2": _row(8, 40, 0.20),
+    "claude-mythos-5-2": _row(8, 40, 0.20),
+    "claude-fable-5-1": _row(10, 50, 0.25),
+    "claude-mythos-5-1": _row(10, 50, 0.25),
+    "claude-fable-5": _row(10, 50, 1.00),
+    "claude-mythos-5": _row(10, 50, 1.00),
+    "claude-opus-5-5": _row(4, 20, 0.20),
+    "claude-opus-5": _row(5, 25, 0.50),
+    "claude-opus-4-8": _row(5, 25, 0.50),
+    "claude-opus-4-7": _row(5, 25, 0.50),
+    "claude-opus-4-6": _row(5, 25, 0.50),
+    "claude-opus-4-5": _row(5, 25, 0.50),
+    "claude-opus-4-1": _row(15, 75, 1.50),
+    "claude-opus-4": _row(15, 75, 1.50),
+    "claude-sonnet-5-5": _row(2, 10, 0.10),
+    "claude-sonnet-5": _row(2, 10, 0.20),
+    "claude-sonnet-4-6": _row(3, 15, 0.30),
+    "claude-sonnet-4-5": _row(3, 15, 0.30),
+    "claude-sonnet-4": _row(3, 15, 0.30),
+    # Haiku 5.5 is priced per request by prompt length (input + cache read + cache write).
+    "claude-haiku-5-5": {**_row(0.10, 0.50, 0.01), "over_100k": _row(0.50, 2.50, 0.05)},
+    "claude-haiku-4-5": _row(1, 5, 0.10),
 }
+
+# Unknown IDs (and --model fable/opus/sonnet/haiku) fall back to the newest row of the family.
+FAMILY_DEFAULT = {
+    "fable": "claude-fable-5-2",
+    "mythos": "claude-mythos-5-2",
+    "opus": "claude-opus-5-5",
+    "sonnet": "claude-sonnet-5-5",
+    "haiku": "claude-haiku-5-5",
+}
+
+
+def resolve_model(model_id: str) -> str:
+    """Return the PRICES key for a model ID such as 'claude-opus-4-1-20250805'."""
+    m = (model_id or "").lower()
+    if m in FAMILY_DEFAULT:
+        return FAMILY_DEFAULT[m]
+    for key in sorted(PRICES, key=len, reverse=True):
+        if m == key or m.startswith(key + "-"):
+            return key
+    for family, key in FAMILY_DEFAULT.items():
+        if family in m:
+            return key
+    return FAMILY_DEFAULT["opus"]
+
+
+def message_cost(usage: dict, key: str, no_cache_read: bool = False) -> float:
+    """API cost of one assistant message, in USD."""
+    price = PRICES[key]
+    read = usage.get("cache_read_input_tokens", 0) or 0
+    create = usage.get("cache_creation_input_tokens", 0) or 0
+    split = usage.get("cache_creation") or {}
+    w1h = split.get("ephemeral_1h_input_tokens", 0) or 0
+    w5m = create - w1h if split else create  # no split in the log = 5-minute writes
+    inp = usage.get("input_tokens", 0) or 0
+    if "over_100k" in price and inp + read + create > 100_000:
+        price = price["over_100k"]
+    cost = (inp * price["input"] + (usage.get("output_tokens", 0) or 0) * price["output"]
+            + (0 if no_cache_read else read * price["cache_read"])
+            + w5m * price["write_5m"] + w1h * price["write_1h"])
+    return cost / 1_000_000
+
+
 
 DEFAULT_SESSION_DIR = os.path.expanduser("~/.claude/projects")
 SUBSCRIPTION_COST = {"max": 100.0, "pro": 20.0}
@@ -59,42 +107,18 @@ def find_session_files(session_dir: str) -> list[str]:
     )
 
 
-def detect_model(filepath: str) -> str:
-    """Detect model from session JSONL by reading the model field."""
-    with open(filepath) as f:
-        for line in f:
-            try:
-                obj = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            model = obj.get("model", "")
-            if not model:
-                msg = obj.get("message", {})
-                model = msg.get("model", "")
-            if model:
-                m = model.lower()
-                if "fable" in m:
-                    return "fable"
-                if "opus" in m:
-                    return "opus"
-                if "sonnet" in m:
-                    return "sonnet"
-                if "haiku" in m:
-                    return "haiku"
-    return "opus"
+def calc_session(filepath: str, model_override: str | None = None, no_cache_read: bool = False) -> dict:
+    """Token totals and API cost for one session JSONL file.
 
-
-def calc_session_tokens(filepath: str) -> dict:
-    """Extract token usage from a session JSONL file."""
-    input_tokens = 0
-    output_tokens = 0
-    cache_read = 0
-    cache_create = 0
+    Claude Code writes one line per content block, each carrying the same message usage,
+    so usage is counted once per message id (the last line wins).
+    """
+    messages: dict = {}
     first_ts = None
     last_ts = None
 
     with open(filepath) as f:
-        for line in f:
+        for i, line in enumerate(f):
             try:
                 obj = json.loads(line)
             except json.JSONDecodeError:
@@ -106,30 +130,28 @@ def calc_session_tokens(filepath: str) -> dict:
                     first_ts = ts
                 last_ts = ts
 
-            usage = obj.get("message", {}).get("usage", {})
-            if usage:
-                input_tokens += usage.get("input_tokens", 0)
-                output_tokens += usage.get("output_tokens", 0)
-                cache_read += usage.get("cache_read_input_tokens", 0)
-                cache_create += usage.get("cache_creation_input_tokens", 0)
+            msg = obj.get("message")
+            if not isinstance(msg, dict) or not msg.get("usage"):
+                continue
+            if msg.get("model") == "<synthetic>":
+                continue
+            messages[msg.get("id") or obj.get("requestId") or i] = (msg.get("model", ""), msg["usage"])
 
-    return {
-        "input_tokens": input_tokens,
-        "output_tokens": output_tokens,
-        "cache_read": cache_read,
-        "cache_create": cache_create,
-        "first_ts": first_ts,
-        "last_ts": last_ts,
-    }
+    totals = {"input_tokens": 0, "output_tokens": 0, "cache_read": 0, "cache_create": 0}
+    cost = 0.0
+    models: dict = {}
+    for model_id, usage in messages.values():
+        key = resolve_model(model_override or model_id)
+        cost += message_cost(usage, key, no_cache_read)
+        models[key] = models.get(key, 0) + 1
+        totals["input_tokens"] += usage.get("input_tokens", 0) or 0
+        totals["output_tokens"] += usage.get("output_tokens", 0) or 0
+        totals["cache_read"] += usage.get("cache_read_input_tokens", 0) or 0
+        totals["cache_create"] += usage.get("cache_creation_input_tokens", 0) or 0
 
-
-def tokens_to_cost(stats: dict, pricing: dict) -> float:
-    return (
-        stats["input_tokens"] * pricing["input"]
-        + stats["output_tokens"] * pricing["output"]
-        + stats["cache_read"] * pricing["cache_read"]
-        + stats["cache_create"] * pricing["cache_create"]
-    ) / 1_000_000
+    main_model = max(models, key=models.get) if models else resolve_model(model_override or "opus")
+    return {**totals, "cost": cost, "model": main_model.removeprefix("claude-"),
+            "first_ts": first_ts, "last_ts": last_ts}
 
 
 def format_duration(ms: int | None) -> str:
@@ -153,9 +175,9 @@ def parse_args():
     )
     parser.add_argument(
         "--model",
-        choices=list(MODEL_PRICING.keys()),
         default=None,
-        help="Override model for all sessions (default: auto-detect)",
+        help="Price every message as this model: a family (opus, sonnet, haiku, fable) "
+        "or a model ID such as claude-opus-4-8 (default: each message's own model)",
     )
     parser.add_argument(
         "--plan",
@@ -172,7 +194,7 @@ def parse_args():
     parser.add_argument(
         "--no-cache-read",
         action="store_true",
-        help="Price cache-read tokens at $0 (subscription-style accounting)",
+        help="Price cache-read tokens at $0 (old assumption: cache reads do use subscription quota)",
     )
     parser.add_argument(
         "-v", "--verbose", action="store_true", help="Show top sessions"
@@ -205,17 +227,14 @@ def main():
     for f in files:
         sid = Path(f).stem
         mtime = datetime.fromtimestamp(os.path.getmtime(f), tz=tz)
-        stats = calc_session_tokens(f)
+        stats = calc_session(f, args.model, args.no_cache_read)
 
         if stats["input_tokens"] == 0 and stats["output_tokens"] == 0:
             continue
 
         day_str = mtime.strftime("%Y-%m-%d")
-        model = args.model or detect_model(f)
-        pricing = MODEL_PRICING.get(model, MODEL_PRICING["opus"])
-        if args.no_cache_read:
-            pricing = {**pricing, "cache_read": 0.0}
-        cost = tokens_to_cost(stats, pricing)
+        model = stats["model"]
+        cost = stats["cost"]
 
         if cost < 0.01:
             continue
@@ -318,7 +337,7 @@ def main():
         for s in sorted(sessions, key=lambda x: -x["cost"])[:10]:
             dur = format_duration(s["duration_ms"])
             print(
-                f"  {s['date']}  ${s['cost']:>8.2f}  {dur:>8}  {s['model']:>6}  ({s['sid'][:8]}...)"
+                f"  {s['date']}  ${s['cost']:>8.2f}  {dur:>8}  {s['model']:>10}  ({s['sid'][:8]}...)"
             )
         print()
 
