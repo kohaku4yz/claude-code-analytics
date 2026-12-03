@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light" />
+<meta name="description" content="对一个只使用 Claude Code、全程使用 Opus 5.5 的账号做了一周的额度消耗记录与分析：缓存读取约占本周已用额度的 36%。" />
+<title>claude-code-analytics · 2026-11-30</title>
+<meta property="og:type" content="article" />
+<meta property="og:site_name" content="claude-code-analytics" />
+<meta property="og:title" content="claude-code-analytics · 2026-11-30" />
+<meta property="og:description" content="缓存读取约占本周已用额度的 36% · Cache reads took about 36% of the quota used." />
+<meta property="og:url" content="https://kohaku4yz.github.io/claude-code-analytics/reports/2026-11-30/" />
+<meta property="og:image" content="https://kohaku4yz.github.io/claude-code-analytics/assets/og-2026-11-30.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:image" content="https://kohaku4yz.github.io/claude-code-analytics/assets/og-2026-11-30.png" />
+<style>
+:root{
+  color-scheme:light;
+  --text:#37352f;
+  --muted:#787774;
+  --faint:#9b9a97;
+  --border:rgba(55,53,47,.16);
+  --code-bg:#f7f6f3;
+  --callout-bg:#f1f1ef;
+  --inline-bg:rgba(135,131,120,.15);
+  --link:#2f76b7;
+  --cover:#f2f4ee;
+  --sans:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","PingFang SC","Microsoft YaHei",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#fff;color:var(--text);font-family:var(--sans);font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased}
+a{color:var(--link);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.topline{height:46px;display:flex;align-items:center;padding:0 18px;position:relative;z-index:3;font-size:13px;color:var(--muted)}
+.topline a{color:inherit;text-decoration:none}.topline a:hover{text-decoration:underline}
+.topline .sep{margin:0 7px;color:#b8b6b1}
+.topline .lang-switch{margin-left:auto;display:inline-flex;align-items:center;gap:3px;padding:2px;border-radius:6px}
+.lang-switch button{border:0;background:transparent;color:var(--muted);font:12px var(--sans);padding:4px 7px;border-radius:5px;cursor:pointer}
+.lang-switch button:hover{background:var(--code-bg);color:var(--text)}
+.lang-switch button.active{background:var(--code-bg);color:var(--text);font-weight:600}
+[data-lang-only="en"]{display:none!important}
+html[data-ui-lang="en"] [data-lang-only="zh"]{display:none!important}
+html[data-ui-lang="en"] [data-lang-only="en"]{display:revert!important}
+.cover{display:none}
+.page{width:min(708px,calc(100% - 48px));margin:0 auto;padding:0 0 120px}
+.page-header{margin:54px 0 46px;position:relative;z-index:2}
+.page-icon{width:104px;height:122px;margin:0 0 22px;display:flex;align-items:flex-end}
+.page-icon img{display:block;width:auto;height:118px;max-width:104px;object-fit:contain}
+h1{margin:0 0 18px;font-size:clamp(2.45rem,7vw,3rem);font-weight:700;letter-spacing:-.035em;line-height:1.2}
+.subtitle{margin:0;padding-left:14px;border-left:3px solid var(--text);color:var(--text);font-weight:600}
+.lede{margin-top:26px}
+section{margin-top:42px;scroll-margin-top:28px}
+h2{margin:0 0 14px;font-size:1.52rem;font-weight:650;letter-spacing:-.018em;line-height:1.3}
+h3{margin:28px 0 10px;font-size:1.08rem;font-weight:650;line-height:1.35}
+p{margin:10px 0}
+ul,ol{margin:10px 0;padding-left:1.55em}li{margin:3px 0}strong{font-weight:650}
+code{font-family:var(--mono);font-size:.86em}
+p code,li code{padding:.12em .3em;border-radius:3px;background:var(--inline-bg);color:#eb5757}
+.code-wrap{position:relative;margin:14px 0}
+pre{margin:0;padding:18px 20px;overflow-x:auto;border-radius:3px;background:var(--code-bg);color:var(--text);font-family:var(--mono);font-size:.84rem;line-height:1.55;tab-size:2;white-space:pre}
+pre code{color:inherit;background:transparent;font-size:inherit}
+.copy{position:absolute;top:8px;right:8px;border:0;border-radius:4px;background:rgba(255,255,255,.88);color:var(--muted);font:12px var(--sans);padding:5px 8px;cursor:pointer;opacity:0;transition:opacity .12s ease,background .12s ease}
+.code-wrap:hover .copy,.copy:focus-visible{opacity:1}.copy:hover{background:#fff}
+.callout{margin:16px 0;padding:16px 18px;border-radius:3px;background:var(--callout-bg);display:grid;grid-template-columns:24px 1fr;gap:10px}.callout .icon{line-height:1.55}
+.architecture{margin:26px 0 0}.architecture figcaption{margin-top:7px;color:var(--muted);font-size:.82rem;text-align:left}
+.guide-shot{display:block;width:100%;height:auto;margin:18px 0 22px;border:1px solid var(--border);border-radius:8px}.guide-shot.tall{max-width:560px}
+.checklist{list-style:none;padding-left:0}.checklist li{display:grid;grid-template-columns:18px 1fr;gap:9px;margin:7px 0}.box{width:15px;height:15px;margin-top:5px;border:1.5px solid #9b9a97;border-radius:2px;background:#fff}
+.resources{padding-left:1.35em}.resources li{margin:6px 0}.references{overflow-wrap:anywhere}
+footer{margin-top:52px;color:var(--muted);font-size:.82rem}
+
+/* floating table of contents */
+.toc-dock{position:fixed;z-index:20;top:94px;right:18px;display:flex;align-items:flex-start;outline:none}
+.toc-rail{width:46px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;gap:10px;border-radius:8px;cursor:default}
+.toc-rail a{width:30px;height:4px;border-radius:99px;background:#e5e4e1;text-decoration:none;transition:background .12s ease,transform .12s ease}
+.toc-rail a:hover{background:#bab8b3}.toc-rail a.active{background:#37352f}
+.toc-panel{position:absolute;right:50px;top:0;width:236px;padding:18px 20px;border:1px solid rgba(55,53,47,.13);border-radius:18px;background:rgba(255,255,255,.98);box-shadow:0 16px 42px rgba(15,15,15,.10),0 1px 2px rgba(15,15,15,.05);opacity:0;transform:translateX(8px) scale(.985);transform-origin:top right;pointer-events:none;transition:opacity .14s ease,transform .14s ease}
+.toc-dock:hover .toc-panel,.toc-dock:focus-within .toc-panel{opacity:1;transform:none;pointer-events:auto}
+.toc-panel a{display:block;padding:4px 0;color:#85827d;text-decoration:none;font-size:15px;line-height:1.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toc-panel a:hover{color:var(--text)}.toc-panel a.active{color:#4d82d8}
+
+@media(max-width:1040px){.toc-dock{display:none}}
+@media(max-width:600px){
+ body{font-size:15.5px}.topline{height:42px;padding:0 14px}.cover{height:116px}.page{width:min(100% - 32px,708px);padding-bottom:82px}.page-header{margin-top:34px;margin-bottom:38px}.page-icon{width:68px;height:80px;margin-bottom:18px}.page-icon img{height:78px;max-width:68px}section{margin-top:36px}pre{margin-inline:-4px;padding:15px 16px;font-size:.78rem}.copy{opacity:1}.architecture pre{font-size:.72rem}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+
+.repo-link{margin:18px 0 0}.repo-link a{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 9px;padding:7px 13px;border:1px solid var(--border);border-radius:8px;color:var(--text);text-decoration:none;font-size:.88rem}
+.repo-link a:hover{background:var(--code-bg)}.repo-link .gh{font-size:.72rem;font-weight:700;letter-spacing:.04em;padding:1px 7px;border-radius:5px;background:var(--text);color:#fff}.repo-link .gh+span{font-family:var(--mono);font-weight:600}.repo-link a span[data-lang-only]{color:var(--muted)}
+.emoji-icon{font-size:78px;line-height:1;align-items:flex-end}
+figure{margin:0}
+.small{font-size:.82rem;color:var(--muted)}
+.chart-fig{margin:18px 0}.chart-fig figcaption{margin-top:6px;color:var(--muted);font-size:.82rem}
+.chart-box{position:relative;width:100%;min-width:0}
+.chart-box svg{display:block;width:100%;height:auto;overflow:visible;font-family:var(--sans)}
+.table-wrap{overflow-x:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:.86rem;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--border);padding:7px 10px;text-align:right;white-space:nowrap}
+th{white-space:normal}
+th:first-child,td:first-child{text-align:left}
+th{background:var(--code-bg);font-weight:600}
+details{margin:12px 0;font-size:.9rem}summary{cursor:pointer;color:var(--muted)}
+.meter-card{margin:18px 0 14px;padding:18px 18px 14px;border:1px solid var(--border);border-radius:8px;display:flex;flex-direction:column;gap:12px}
+.meter-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px}
+.meter-head .big{font-size:2.9rem;font-weight:700;letter-spacing:-.03em;line-height:1}
+.meter-head .big small{font-size:1rem;font-weight:500;color:var(--muted);margin-left:8px;letter-spacing:0}
+.meter-head .reset{font-family:var(--mono);font-size:.78rem;color:var(--muted)}
+.meter{display:flex;gap:2px;height:26px;border-radius:5px;overflow:hidden}
+.meter>div{height:100%;outline:none;transform-origin:left center}
+.meter>div:hover,.meter>div:focus-visible{filter:brightness(1.1)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.84rem;color:var(--muted)}
+.legend>span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
+.legend b{color:var(--text);font-weight:650;font-variant-numeric:tabular-nums}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.tile{border:1px solid var(--border);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:2px}
+.tile .label{font-size:.8rem;color:var(--muted)}
+.tile .value{font-size:1.5rem;font-weight:700;letter-spacing:-.02em}
+.tile .note{font-size:.74rem;color:var(--faint);overflow-wrap:anywhere}
+.seg{display:inline-flex;gap:3px;padding:3px;border-radius:7px;background:var(--code-bg);margin-bottom:10px}
+.seg button{border:0;background:transparent;color:var(--muted);font:13px var(--sans);padding:5px 12px;border-radius:5px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(15,15,15,.08)}
+.seg button:focus-visible,.meter>div:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.tip{position:absolute;pointer-events:none;background:#fff;border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:.8rem;box-shadow:0 8px 24px rgba(15,15,15,.10);z-index:5;min-width:9rem}
+.tip .t{color:var(--muted);margin-bottom:3px}
+.tip .row{display:flex;align-items:center;gap:7px}.tip .row b{font-variant-numeric:tabular-nums}.tip .row span{color:var(--muted)}
+.tip .key{width:12px;height:2px;border-radius:1px;display:inline-block}
+@keyframes grow{from{transform:scaleX(.12);opacity:.55}to{transform:none;opacity:1}}
+@keyframes rise{from{transform:translateY(12px);opacity:.5}to{transform:none;opacity:1}}
+.meter>div{animation:grow .7s cubic-bezier(.2,.7,.2,1) both}
+.meter>div:nth-child(2){animation-delay:.12s}.meter>div:nth-child(3){animation-delay:.24s}.meter>div:nth-child(4){animation-delay:.36s}
+.reveal{animation:rise .55s cubic-bezier(.2,.7,.2,1) both}
+#price{animation-delay:.08s}#curve{animation-delay:.16s}
+@media(max-width:600px){.tiles{grid-template-columns:repeat(2,1fr)}.meter-head .big{font-size:2.4rem}}
+@media(prefers-reduced-motion:reduce){.meter>div,.reveal{animation:none}}
+</style>
+
+</head>
+<body>
+<nav class="topline" aria-label="Breadcrumb">
+  <a href="https://github.com/kohaku4yz/claude-code-analytics" target="_blank" rel="noreferrer">kohaku4yz/claude-code-analytics</a><span class="sep">/</span><span data-lang-only="zh">周报</span><span data-lang-only="en">Weekly report</span>
+  <div class="lang-switch" role="group" aria-label="Language">
+    <button type="button" data-lang-set="zh" aria-pressed="true">中文</button>
+    <button type="button" data-lang-set="en" aria-pressed="false">English</button>
+  </div>
+</nav>
+
+<aside class="toc-dock" aria-label="页面目录" tabindex="0">
+  <nav class="toc-rail" aria-label="目录快速导航">
+    <a href="#week" data-label-zh="本周额度" data-label-en="This week's quota"></a>
+    <a href="#price" data-label-zh="订阅等效单价与 API 单价" data-label-en="Subscription vs API price"></a>
+    <a href="#curve" data-label-zh="缓存命中率曲线" data-label-en="Cache hit rate curve"></a>
+    <a href="#sensitivity" data-label-zh="二维敏感性分析" data-label-en="Two-way sensitivity"></a>
+    <a href="#method" data-label-zh="计算方法" data-label-en="Method"></a>
+    <a href="#limits" data-label-zh="局限性" data-label-en="Limits"></a>
+  </nav>
+  <nav class="toc-panel" aria-label="页面目录展开">
+    <a href="#week" data-label-zh="本周额度" data-label-en="This week's quota">本周额度</a>
+    <a href="#price" data-label-zh="订阅等效单价与 API 单价" data-label-en="Subscription vs API price">订阅等效单价与 API 单价</a>
+    <a href="#curve" data-label-zh="缓存命中率曲线" data-label-en="Cache hit rate curve">缓存命中率曲线</a>
+    <a href="#sensitivity" data-label-zh="二维敏感性分析" data-label-en="Two-way sensitivity">二维敏感性分析</a>
+    <a href="#method" data-label-zh="计算方法" data-label-en="Method">计算方法</a>
+    <a href="#limits" data-label-zh="局限性" data-label-en="Limits">局限性</a>
+  </nav>
+</aside>
+
+<main class="page">
+  <header class="page-header">
+    <div class="page-icon emoji-icon" aria-hidden="true">📈</div>
+    <h1>claude-code-analytics · 2026-11-30</h1>
+    <blockquote class="subtitle" data-lang-only="zh">我们对一个只使用 Claude Code、并且全程使用 Opus 5.5 的账号，做了为期一周的额度消耗记录与分析。</blockquote>
+    <blockquote class="subtitle" data-lang-only="en">We logged and analysed one week of quota use on an account that runs only Claude Code, entirely on Opus 5.5.</blockquote>
+    <p class="lede" data-lang-only="zh">我们原本以为，缓存读取（Cache Read）几乎不占用订阅额度。这一周，我们逐条记录了 statusline 显示的额度变化，并与本地 session 日志中的 Token 用量对齐。分析结果显示，单个缓存读取 Token 占用的额度很少，但缓存读取的总量非常大，因此本周已用额度中约有 36% 来自缓存读取。</p>
+    <p class="lede" data-lang-only="en">We had assumed that cache reads barely count against a subscription. This week we recorded every quota change the statusline showed and matched it with the token counts in the local session logs. Each cache-read token uses very little quota, but there are so many of them that they account for about 36% of the quota used this week.</p>
+    <p class="repo-link"><a href="https://github.com/kohaku4yz/claude-code-analytics" target="_blank" rel="noreferrer"><span class="gh">GitHub</span><span>kohaku4yz/claude-code-analytics</span><span data-lang-only="zh">脚本和数据说明都在 GitHub 仓库里</span><span data-lang-only="en">scripts and notes on GitHub</span><span aria-hidden="true">→</span></a></p>
+  </header>
+
+  <section id="week" class="reveal">
+    <h2><span data-lang-only="zh">本周额度</span><span data-lang-only="en">This week's quota</span></h2>
+    <p data-lang-only="zh">截至 12 月 3 日 08:30（UTC），statusline 显示本周额度已使用 68%。按拟合得到的权重估算，其中输出（Output）约占 35.8%，缓存读取约占 24.9%，缓存写入（Cache Write）约占 8.0%，三者合计 68.7%，与显示值相差 0.7 个百分点。</p>
+    <p data-lang-only="en">By 08:30 UTC on 3 December, the statusline showed 68% of the weekly quota used. Using the fitted weights, output accounts for about 35.8%, cache reads for 24.9% and cache writes for 8.0%. These estimates add up to 68.7%, 0.7 points above the displayed value.</p>
+    <div class="meter-card">
+      <div class="meter-head">
+        <div class="big">68%<small data-lang-only="zh">本周已用（statusline 显示值）</small><small data-lang-only="en">of the week used (statusline)</small></div>
+        <div class="reset"><span data-lang-only="zh">每周日 20:00 UTC 重置</span><span data-lang-only="en">resets Sun 20:00 UTC</span></div>
+      </div>
+      <div class="meter" id="meter" role="img" aria-label="Weekly quota: output 35.8%, cache read 24.9%, cache write 8.0% (fitted estimates, 68.7% in total), 31.3% left"></div>
+      <div class="legend" id="meter-legend"></div>
+      <div class="chart-box" id="meter-tipbox"></div>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="label"><span data-lang-only="zh">缓存命中率</span><span data-lang-only="en">Cache hit rate</span></div><div class="value">98.7%</div><div class="note"><span data-lang-only="zh">上下文 Token 中直接从缓存读取的比例</span><span data-lang-only="en">share of context tokens read from cache</span></div></div>
+      <div class="tile"><div class="label"><span data-lang-only="zh">请求数</span><span data-lang-only="en">Requests</span></div><div class="value">2,498</div><div class="note">Opus 5.5</div></div>
+      <div class="tile"><div class="label"><span data-lang-only="zh">按 API 单价计算</span><span data-lang-only="en">At API prices</span></div><div class="value">$201</div><div class="note"><span data-lang-only="zh">读取 $110 · 写入 $46 · 输出 $45</span><span data-lang-only="en">read $110 · write $46 · output $45</span></div></div>
+      <div class="tile"><div class="label"><span data-lang-only="zh">已用额度对应的订阅成本</span><span data-lang-only="en">Subscription cost of the quota used</span></div><div class="value">≈ $3.1</div><div class="note"><span data-lang-only="zh">按 68% × 每周 $4.60 分摊，并非实际付款</span><span data-lang-only="en">68% × $4.60 a week; a share, not a payment</span></div></div>
+    </div>
+  </section>
+
+  <section id="price" class="reveal">
+    <h2><span data-lang-only="zh">订阅等效单价与 API 单价</span><span data-lang-only="en">Subscription-equivalent price vs API price</span></h2>
+    <p data-lang-only="zh">每月 20 美元的订阅费，折合每周约 4.60 美元。每类 Token 每百万个占用一定比例的周额度，用每周订阅费乘以这个比例，就能估算出这类 Token 在订阅中的等效单价。订阅并不按 Token 收费，这个单价只用于和 API 单价比较。</p>
+    <p data-lang-only="en">A $20 monthly subscription comes to about $4.60 a week. Each million tokens of a given type uses a certain share of the weekly quota. Multiplying the weekly fee by that share gives the type's subscription-equivalent price. The subscription does not charge per token; this price is only for comparison with the API.</p>
+    <p data-lang-only="zh">与直接调用 API 相比，三类 Token 的订阅等效单价都低得多，但低的幅度各不相同。</p>
+    <p data-lang-only="en">All three token types are far cheaper on the subscription than on the API, by different factors.</p>
+    <figure class="chart-fig">
+      <div class="legend"><span><i style="background:#37352f"></i><span data-lang-only="zh">订阅等效单价</span><span data-lang-only="en">Subscription-equivalent price</span></span><span><i style="background:#d3d1cb"></i><span data-lang-only="zh">API 单价</span><span data-lang-only="en">API price</span></span></div>
+      <div class="chart-box" id="price-chart"></div>
+      <figcaption><span data-lang-only="zh">每百万 Token 的美元价格，对数刻度。</span><span data-lang-only="en">US$ per million tokens, log scale.</span></figcaption>
+    </figure>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Token</th><th><span data-lang-only="zh">每百万占周额度</span><span data-lang-only="en">% of week per M</span></th><th><span data-lang-only="zh">订阅等效单价 $/M</span><span data-lang-only="en">Subscription $/M</span></th><th><span data-lang-only="zh">API 单价 $/M</span><span data-lang-only="en">API $/M</span></th><th><span data-lang-only="zh">API 单价 ÷ 订阅等效单价</span><span data-lang-only="en">API ÷ subscription</span></th></tr></thead>
+      <tbody>
+        <tr><td><span data-lang-only="zh">输出</span><span data-lang-only="en">output</span></td><td>14.99%</td><td>0.69</td><td>20.00</td><td>29</td></tr>
+        <tr><td><span data-lang-only="zh">缓存写入</span><span data-lang-only="en">cache write</span></td><td>1.11%</td><td>0.051</td><td>6.43*</td><td>126</td></tr>
+        <tr><td><span data-lang-only="zh">缓存读取</span><span data-lang-only="en">cache read</span></td><td>0.0451%</td><td>0.0021</td><td>0.20</td><td>96</td></tr>
+      </tbody>
+    </table></div>
+    <p class="small" data-lang-only="zh">* 我们的缓存写入同时包含 1 小时缓存（$8/M）和 5 分钟缓存（$5/M），表中是两者按用量加权后的平均单价。</p>
+    <p class="small" data-lang-only="en">* Our cache writes mix 1-hour ($8/M) and 5-minute ($5/M) entries; the table shows their usage-weighted average.</p>
+    <div class="callout"><span class="icon">⚖️</span><div>
+      <span data-lang-only="zh">按占用的额度计算，1 个输出 Token 大约相当于 13.5 个缓存写入 Token，也大约相当于 330 个缓存读取 Token。</span>
+      <span data-lang-only="en">By quota, one output token weighs about as much as 13.5 cache-write tokens or 330 cache-read tokens.</span>
+    </div></div>
+  </section>
+
+  <section id="curve" class="reveal">
+    <h2><span data-lang-only="zh">缓存命中率曲线</span><span data-lang-only="en">Cache hit rate curve</span></h2>
+    <p data-lang-only="zh">本文中的缓存命中率，指上下文 Token 中直接从缓存读取的比例；没有命中的部分需要重新写入缓存。曲线的横轴是缓存命中率。计算时，输出 Token 数量按本周实际比例，固定为上下文 Token 数量的 0.43%。</p>
+    <p data-lang-only="en">In this report, the cache hit rate is the share of context tokens read straight from cache; the rest has to be written to cache again. The x-axis is the cache hit rate. Output is held at this week's ratio, 0.43% of context tokens.</p>
+    <p data-lang-only="zh">用图上方的按钮可以切换纵轴。一种是完整一周额度能处理的上下文 Token 数量，另一种是这些 Token 按 API 单价计算的费用。</p>
+    <p data-lang-only="en">The buttons above the chart switch the y-axis between the context tokens a full week of quota covers and what those tokens would cost at API prices.</p>
+    <figure class="chart-fig">
+      <div class="seg" role="group" aria-label="y-axis">
+        <button type="button" data-curve="M" aria-pressed="true"><span data-lang-only="zh">每周可处理的 Token</span><span data-lang-only="en">Tokens per week</span></button>
+        <button type="button" data-curve="usd" aria-pressed="false"><span data-lang-only="zh">按 API 单价计算的费用</span><span data-lang-only="en">Cost at API prices</span></button>
+      </div>
+      <div class="chart-box" id="curve-chart"></div>
+      <figcaption id="curve-cap"></figcaption>
+    </figure>
+    <ul>
+      <li data-lang-only="zh">缓存命中率从 95% 提高到 98.7% 时，一周额度能处理的上下文 Token 增加约三分之一。</li>
+      <li data-lang-only="en">Raising the cache hit rate from 95% to 98.7% lets a week of quota cover about a third more context tokens.</li>
+      <li data-lang-only="zh">随着缓存命中率提高，完整一周额度对应的 API 费用反而下降。原因在于两种计费方式对缓存写入的定价差别最大：API 中缓存写入的单价是缓存读取的约 32 倍，而在订阅额度中，这个比例约为 25 倍。命中率提高时，缓存写入减少，订阅额度省下的部分被用来处理更多上下文 Token，但这些新增 Token 大多是便宜的缓存读取。因此，缓存写入减少所节省的 API 费用，超过了处理更多 Token 所增加的 API 费用。</li>
+      <li data-lang-only="en">As the hit rate rises, the API cost of a full week goes down. The two pricing schemes differ most on cache writes: on the API a cache-write token costs about 32 times a cache-read token, while in the subscription quota the ratio is about 25. A higher hit rate means fewer cache writes. The quota this frees up covers more context tokens, but most of the added tokens are cheap cache reads. So the API cost saved on cache writes is larger than the API cost added by the extra tokens.</li>
+      <li data-lang-only="zh">缓存命中率为 95% 时，剩下 5% 的缓存写入所占用的额度，已经多于 95% 的缓存读取所占用的额度。</li>
+      <li data-lang-only="en">At a 95% hit rate, the 5% of cache writes already use more quota than the 95% of cache reads.</li>
+    </ul>
+    <details><summary><span data-lang-only="zh">表格</span><span data-lang-only="en">Table</span></summary>
+      <div class="table-wrap"><table id="curve-table"><thead><tr><th><span data-lang-only="zh">缓存命中率</span><span data-lang-only="en">Cache hit rate</span></th><th><span data-lang-only="zh">上下文 Token（M / 周）</span><span data-lang-only="en">Context M / week</span></th><th><span data-lang-only="zh">输出 Token（M / 周）</span><span data-lang-only="en">Output M / week</span></th><th><span data-lang-only="zh">API 费用（美元 / 周）</span><span data-lang-only="en">API $ / week</span></th></tr></thead><tbody></tbody></table></div>
+    </details>
+  </section>
+
+  <section id="sensitivity" class="reveal">
+    <h2><span data-lang-only="zh">二维敏感性分析</span><span data-lang-only="en">Two-way sensitivity</span></h2>
+    <p data-lang-only="zh">上一节的曲线把输出 Token 与上下文 Token 之比固定为本周的 0.43%。实际使用中，这个比例会随工作方式变化：让 Claude 大量生成代码或长文时比例较高，让它长时间阅读文件时比例较低。</p>
+    <p data-lang-only="en">The curve above holds the output-to-context ratio at this week's 0.43%. In practice the ratio depends on the work: it is higher when Claude writes a lot of code or long text, and lower when it mostly reads files.</p>
+    <p data-lang-only="zh">下图同时改变缓存命中率和这个比例。颜色越深，表示完整一周额度能覆盖的上下文 Token 越多。白点是本周所在的位置。</p>
+    <p data-lang-only="en">The chart varies both the cache hit rate and this ratio. Darker cells mean a full week of quota covers more context tokens. The white dot marks this week.</p>
+    <figure class="chart-fig">
+      <div class="legend" id="heat-legend"></div>
+      <div class="chart-box" id="heat-chart"></div>
+      <figcaption id="heat-cap"></figcaption>
+    </figure>
+    <ul>
+      <li data-lang-only="zh">输出比例较低时，缓存命中率的影响很大。比例为 0.20% 时，命中率从 90% 提高到 99.5%，一周可覆盖的上下文 Token 从约 551M 增加到约 1,244M，增加了一倍多。</li>
+      <li data-lang-only="en">When the output ratio is low, the hit rate matters a lot. At 0.20%, raising the hit rate from 90% to 99.5% takes a week from about 551M to about 1,244M context tokens, more than double.</li>
+      <li data-lang-only="zh">输出比例较高时，缓存命中率几乎不起作用。比例为 2% 时，同样的命中率变化只能让可覆盖的上下文 Token 从约 222M 增加到约 286M。</li>
+      <li data-lang-only="en">When the output ratio is high, the hit rate barely matters. At 2%, the same change only moves a week from about 222M to about 286M context tokens.</li>
+      <li data-lang-only="zh">以本周的位置为起点，命中率再提高 1 个百分点，可覆盖的上下文 Token 约增加 9.5%。输出比例降低 10%，约增加 5.5%。输出比例翻倍，则约减少 34%。</li>
+      <li data-lang-only="en">Starting from this week, one more point of hit rate adds about 9.5% more context tokens. Cutting the output ratio by 10% adds about 5.5%. Doubling it removes about 34%.</li>
+      <li data-lang-only="zh">出现这种差别，是因为在本周的使用方式下，每百万上下文 Token 占用的额度中，输出约占 52%，缓存读取约占 36%，缓存写入约占 12%。输出占用的额度最多，所以输出比例的变化会明显改变结果。</li>
+      <li data-lang-only="en">The reason is how this week's quota per million context tokens splits: about 52% output, 36% cache reads and 12% cache writes. Output takes the largest part, so changes in the output ratio move the result the most.</li>
+    </ul>
+    <details><summary><span data-lang-only="zh">表格</span><span data-lang-only="en">Table</span></summary>
+      <div class="table-wrap"><table id="heat-table"><thead></thead><tbody></tbody></table></div>
+    </details>
+  </section>
+
+  <section id="method" class="reveal">
+    <h2><span data-lang-only="zh">计算方法</span><span data-lang-only="en">Method</span></h2>
+    <p data-lang-only="zh">Claude Code 的 statusline 会收到 5 小时额度和周额度这两个使用比例。每当其中任意一个数值变化，我们就记录一行。整个期间共有 638 个记录点。</p>
+    <p data-lang-only="en">The Claude Code statusline receives two quota percentages: the 5-hour quota and the weekly quota. We recorded a line every time either value changed, 638 points in total.</p>
+    <p data-lang-only="zh">对每个记录点，我们从本地 session 日志中累加同一额度周期内三类 Token 的数量，即缓存写入、输出和缓存读取。然后用最小二乘法拟合以下关系：额度使用比例 = a × 缓存写入 + b × 输出 + c × 缓存读取。a、b、c 分别是每百万个对应 Token 占用的额度比例。</p>
+    <p data-lang-only="en">For each point we summed the cache-write, output and cache-read tokens in the same quota period from the local session logs, then fit quota % = a × cache write + b × output + c × cache read by least squares. a, b and c are the share of quota one million tokens of each type uses.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th><span data-lang-only="zh">额度周期</span><span data-lang-only="en">Quota period</span></th><th><span data-lang-only="zh">缓存写入 %/M</span><span data-lang-only="en">Cache write %/M</span></th><th><span data-lang-only="zh">输出 %/M</span><span data-lang-only="en">Output %/M</span></th><th><span data-lang-only="zh">缓存读取 %/M</span><span data-lang-only="en">Cache read %/M</span></th><th><span data-lang-only="zh">误差（含缓存读取）</span><span data-lang-only="en">Error with cache read</span></th><th><span data-lang-only="zh">误差（不含缓存读取）</span><span data-lang-only="en">Error without cache read</span></th></tr></thead>
+      <tbody>
+        <tr><td><span data-lang-only="zh">周额度（2 个周期）</span><span data-lang-only="en">Weekly (2 periods)</span></td><td>1.11</td><td>14.99</td><td>0.0451</td><td>0.4 pt</td><td>2.3 pt</td></tr>
+        <tr><td><span data-lang-only="zh">5 小时额度（11 个周期）</span><span data-lang-only="en">5-hour (11 periods)</span></td><td>7.17</td><td>83.92</td><td>0.288</td><td>0.9 pt</td><td>4.7 pt</td></tr>
+      </tbody>
+    </table></div>
+    <p data-lang-only="zh">误差指拟合值与 statusline 显示值之差的均方根，单位是百分点。如果去掉缓存读取这一项，误差会增大到原来的约五倍。</p>
+    <p data-lang-only="en">Error is the root-mean-square gap, in percentage points, between the fitted value and the value the statusline showed. Without the cache-read term it grows about fivefold.</p>
+    <p data-lang-only="zh">同一类 Token 在 5 小时额度中的权重，分别是它在周额度中权重的 6.5 倍（缓存写入）、5.6 倍（输出）和 6.4 倍（缓存读取）。也就是说，按额度容量计算，一个 5 小时额度大约相当于周额度的六分之一。输出的比值偏低，原因还需要更多数据才能确认。</p>
+    <p data-lang-only="en">A token type's weight in the 5-hour quota is 6.5 times its weekly weight for cache writes, 5.6 times for output and 6.4 times for cache reads. In capacity terms, one 5-hour quota holds roughly a sixth of the weekly quota. Why output's ratio is lower needs more data.</p>
+    <figure class="chart-fig">
+      <div class="chart-box" id="stab-chart"></div>
+      <figcaption><span data-lang-only="zh">按每个 5 小时额度周期分别拟合得到的缓存读取权重（每百万 Token 占 5 小时额度的百分比）。</span><span data-lang-only="en">Cache-read weight fitted separately for each 5-hour period (% of the 5-hour quota per million tokens).</span></figcaption>
+    </figure>
+    <p data-lang-only="zh">逐个周期单独拟合时，缓存读取的权重都在 0.26 到 0.43 之间。在我们记录的这几天里，这个权重没有明显变化。</p>
+    <p data-lang-only="en">Fitted period by period, the cache-read weight stays between 0.26 and 0.43. It did not change noticeably over the days we recorded.</p>
+  </section>
+
+  <section id="limits" class="reveal">
+    <h2><span data-lang-only="zh">局限性</span><span data-lang-only="en">Limits</span></h2>
+    <ul>
+      <li data-lang-only="zh">数据只来自一个账号和两个周额度周期。下一篇报告会使用更多周的数据。</li>
+      <li data-lang-only="en">The data comes from one account and two weekly quota periods. The next report will use more weeks.</li>
+      <li data-lang-only="zh">记录从 11 月 28 日开始，因此这份数据无法判断在此之前缓存读取是否计入额度。</li>
+      <li data-lang-only="en">Recording started on 28 November, so this data cannot show whether cache reads counted before then.</li>
+      <li data-lang-only="zh">有一个 5 小时额度周期中，额度使用比例出现了本地日志无法解释的异常上升（13% → 33%），这个周期没有纳入拟合。</li>
+      <li data-lang-only="en">In one 5-hour period the quota rose in a way the local logs cannot explain (13% → 33%); that period was left out of the fit.</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p data-lang-only="zh">数据范围：2026-11-28 至 2026-12-03（UTC）。</p>
+    <p data-lang-only="zh">API 单价（Opus 5.5）：输出 $20/M，缓存读取 $0.20/M，缓存写入 $8/M（1 小时）或 $5/M（5 分钟）。</p>
+    <p data-lang-only="en">Data: 2026-11-28 to 2026-12-03 (UTC). API prices (Opus 5.5): output $20/M, cache read $0.20/M, cache write $8/M (1 hour) or $5/M (5 minutes).</p>
+  </footer>
+</main>
+
+<script>(() => {
+  const C = { ink: '#37352f', muted: '#9b9a97', grid: '#ebeae7', axis: '#d3d1cb', s1: '#2a78d6', s2: '#eb6834', s3: '#1baf7a', track: '#ebeae7', sub: '#37352f', api: '#d3d1cb', white: '#ffffff' };
+  const NS = 'http://www.w3.org/2000/svg';
+  const zh = () => document.documentElement.dataset.uiLang !== 'en';
+  const T = (a, b) => (zh() ? a : b);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const el = (tag, attrs = {}, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const txt = (parent, x, y, s, attrs = {}) => { const t = el('text', { x, y, ...attrs }, parent); t.textContent = s; return t; };
+  const clamp = v => Math.max(0, Math.min(1, v));
+  const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  function tooltip(box) {
+    const t = document.createElement('div'); t.className = 'tip'; t.hidden = true; box.appendChild(t);
+    return {
+      show(x, y, title, rows) {
+        t.replaceChildren();
+        const h = document.createElement('div'); h.className = 't'; h.textContent = title; t.appendChild(h);
+        for (const r of rows) {
+          const row = document.createElement('div'); row.className = 'row';
+          const k = document.createElement('i'); k.className = 'key'; k.style.background = r.color; row.appendChild(k);
+          const b = document.createElement('b'); b.textContent = r.value; row.appendChild(b);
+          const s = document.createElement('span'); s.textContent = r.label; row.appendChild(s);
+          t.appendChild(row);
+        }
+        t.hidden = false;
+        t.style.left = Math.max(0, Math.min(box.clientWidth - t.offsetWidth, x + 12)) + 'px';
+        t.style.top = Math.max(0, y - t.offsetHeight - 10) + 'px';
+      },
+      hide() { t.hidden = true; },
+    };
+  }
+  const hover = (node, show, hide) => {
+    node.addEventListener('pointermove', show); node.addEventListener('focus', show);
+    node.addEventListener('pointerleave', hide); node.addEventListener('blur', hide);
+  };
+
+  // ---- quota meter (68% of the week) ----
+  const parts = [
+    { k: 'output', zh: '输出', v: 35.8, c: C.s1, tok: ['2.39M Token', '2.39M tokens'] },
+    { k: 'cache read', zh: '缓存读取', v: 24.9, c: C.s2, tok: ['551M Token', '551M tokens'] },
+    { k: 'cache write', zh: '缓存写入', v: 8.0, c: C.s3, tok: ['7.22M Token', '7.22M tokens'] },
+    { k: 'left', zh: '剩余', v: 31.3, c: C.track, tok: null },
+  ];
+  function drawMeter(first) {
+    const m = document.getElementById('meter'), lg = document.getElementById('meter-legend'), box = document.getElementById('meter-tipbox');
+    if (first) {
+      m.replaceChildren(); box.replaceChildren();
+      const tip = tooltip(box);
+      for (const p of parts) {
+        const d = document.createElement('div');
+        d.style.flex = String(p.v); d.style.background = p.c; d.tabIndex = 0;
+        hover(d, () => {
+          const r = d.getBoundingClientRect(), b = box.getBoundingClientRect();
+          const title = p.k === 'left' ? T('尚未使用', 'Not used yet') : T(p.zh + '（估算）', p.k + ' (estimate)');
+          tip.show(r.left - b.left + r.width / 2 - 60, r.top - b.top, title, [{ color: p.c, value: p.v.toFixed(1) + '%', label: p.tok ? T(p.tok[0], p.tok[1]) : T('每周日 20:00 UTC 重置', 'resets Sun 20:00 UTC') }]);
+        }, () => tip.hide());
+        m.appendChild(d);
+      }
+    }
+    lg.replaceChildren();
+    for (const p of parts) {
+      const s = document.createElement('span');
+      const i = document.createElement('i'); i.style.background = p.c; s.appendChild(i);
+      const b = document.createElement('b'); b.textContent = p.v.toFixed(1) + '%'; s.appendChild(b);
+      s.appendChild(document.createTextNode(' ' + (p.k === 'left' ? T('剩余', 'left') : T(p.zh, p.k))));
+      lg.appendChild(s);
+    }
+  }
+
+  // ---- subscription vs API price, log x ----
+  const prices = [
+    { k: 'output', zh: '输出', sub: 0.6895, api: 20, x: '29' },
+    { k: 'cache write', zh: '缓存写入', sub: 0.0511, api: 6.43, x: '126' },
+    { k: 'cache read', zh: '缓存读取', sub: 0.002075, api: 0.2, x: '96' },
+  ];
+  const fmt$ = v => (v >= 10 ? '$' + v.toFixed(0) : v >= 1 ? '$' + v.toFixed(2) : v >= 0.01 ? '$' + v.toFixed(3).replace(/0$/, '') : '$' + v.toFixed(4));
+  function drawPrice() {
+    const box = document.getElementById('price-chart'); box.replaceChildren();
+    const W = box.clientWidth, L = 2, R = 52, rowH = 72, top = 4, H = top + prices.length * rowH + 24;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': 'US$ per million tokens, subscription vs API' }, box);
+    const lo = -3, hi = 2, sx = v => L + (Math.log10(v) - lo) / (hi - lo) * (W - L - R);
+    for (const t of [0.001, 0.01, 0.1, 1, 10, 100]) {
+      el('line', { x1: sx(t), x2: sx(t), y1: top + 14, y2: H - 22, stroke: C.grid, 'stroke-width': 1 }, svg);
+      txt(svg, sx(t), H - 6, '$' + t, { 'text-anchor': t === 0.001 ? 'start' : 'middle', 'font-size': 11, fill: C.muted });
+    }
+    const tip = tooltip(box), bh = 14;
+    prices.forEach((p, i) => {
+      const y0 = top + i * rowH + 12;
+      const head = txt(svg, L, y0, T(p.zh, p.k), { 'font-size': 13, fill: C.ink, 'font-weight': 650 });
+      const tail = el('tspan', { fill: C.muted, 'font-weight': 400, 'font-size': 12 }, head);
+      tail.textContent = '  ' + T(`API 单价约为订阅等效单价的 ${p.x} 倍`, `API price ≈ ${p.x} × the subscription-equivalent price`);
+      [['sub', C.sub], ['api', C.api]].forEach(([key, c], j) => {
+        const y = y0 + 10 + j * (bh + 4), x1 = sx(p[key]), w = Math.max(2, x1 - L), r = Math.min(4, w / 2);
+        el('path', { d: `M${L},${y} h${w - r} a${r},${r} 0 0 1 ${r},${r} v${bh - 2 * r} a${r},${r} 0 0 1 ${-r},${r} h${-(w - r)} z`, fill: c }, svg);
+        txt(svg, x1 + 6, y + bh - 3, fmt$(p[key]), { 'font-size': 11, fill: C.muted });
+        const hit = el('rect', { x: L, y: y - 2, width: W - L, height: bh + 4, fill: 'transparent', tabindex: 0 }, svg);
+        hover(hit, () => tip.show(x1, y, T(p.zh, p.k), [
+          { color: C.sub, value: fmt$(p.sub) + '/M', label: T('订阅等效单价', 'subscription-equivalent') },
+          { color: C.api, value: fmt$(p.api) + '/M', label: T('API 单价', 'API price') },
+        ]), () => tip.hide());
+      });
+    });
+  }
+
+  // ---- warm-share curve with an element transition between the two y-axes ----
+  const WT = { r: 0.0451, w: 1.11, o: 14.99 }, OR = 0.00427, WP = 6.43, OURS = 0.9871;
+  const at = h => { const q = h * WT.r + (1 - h) * WT.w + OR * WT.o; const M = 100 / q; return { h, M, out: M * OR, usd: M * (h * 0.2 + (1 - h) * WP) + M * OR * 20 }; };
+  const curve = []; for (let i = 0; i < 200; i++) curve.push(at(0.8 + i * 0.001)); curve.push(at(0.999));
+  const AX = {
+    M: { max: 1000, ticks: [0, 250, 500, 750, 1000], f: v => v + 'M', long: v => Math.round(v) + 'M', zh: '完整一周额度能处理的上下文 Token（M = 百万）', en: 'Context tokens a week of quota covers (millions)' },
+    usd: { max: 500, ticks: [0, 100, 200, 300, 400, 500], f: v => '$' + v, long: v => '$' + Math.round(v), zh: '这些 Token 按 API 单价计算的费用（美元 / 周）', en: 'What those tokens cost at API prices (US$ per week)' },
+  };
+  let curveKey = 'M', fromKey = 'M', progress = 1, raf = 0, hoverH = null;
+  function fillCurveTable() {
+    const tb = document.querySelector('#curve-table tbody'); tb.replaceChildren();
+    for (const h of [0.8, 0.85, 0.9, 0.95, 0.98, OURS, 0.99, 0.999]) {
+      const c = at(h), tr = document.createElement('tr');
+      for (const v of [(h * 100).toFixed(1) + '%' + (h === OURS ? ' ★' : ''), c.M.toFixed(0), c.out.toFixed(2), '$' + c.usd.toFixed(0)]) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }
+      tb.appendChild(tr);
+    }
+  }
+  let curveTip = null;
+  function drawCurve() {
+    const box = document.getElementById('curve-chart');
+    const W = box.clientWidth, H = Math.round(Math.min(300, Math.max(220, W * 0.5)));
+    const L = 48, R = 14, Tp = 16, B = 30;
+    box.querySelector('svg')?.remove();
+    if (!curveTip) curveTip = tooltip(box);
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': T(AX[curveKey].zh, AX[curveKey].en) });
+    box.prepend(svg);
+    const sx = h => L + (h - 0.8) / 0.2 * (W - L - R);
+    const sy = (key, v) => Tp + (1 - v / AX[key].max) * (H - Tp - B);
+    // staged timing: ticks first, then the curve, then the marker
+    const tA = clamp(progress / 0.45), tB = ease(clamp((progress - 0.12) / 0.7)), tC = ease(clamp((progress - 0.3) / 0.7));
+    const keys = fromKey === curveKey ? [[curveKey, 1]] : [[fromKey, 1 - tA], [curveKey, tA]];
+    for (const [key, alpha] of keys) {
+      const g = el('g', { opacity: alpha.toFixed(3) }, svg);
+      for (const t of AX[key].ticks) {
+        el('line', { x1: L, x2: W - R, y1: sy(key, t), y2: sy(key, t), stroke: t === 0 ? C.axis : C.grid, 'stroke-width': 1 }, g);
+        txt(g, L - 6, sy(key, t) + 4, AX[key].f(t), { 'text-anchor': 'end', 'font-size': 11, fill: C.muted });
+      }
+    }
+    for (const h of [0.8, 0.85, 0.9, 0.95, 1]) txt(svg, sx(h), H - 10, Math.round(h * 100) + '%', { 'text-anchor': 'middle', 'font-size': 11, fill: C.muted });
+    const yAt = (c, t) => sy(fromKey, c[fromKey]) * (1 - t) + sy(curveKey, c[curveKey]) * t;
+    const line = curve.map((c, i) => `${i ? 'L' : 'M'}${sx(c.h).toFixed(1)},${yAt(c, tB).toFixed(1)}`).join('');
+    el('path', { d: line + `L${sx(0.999)},${H - B}L${sx(0.8)},${H - B}Z`, fill: C.s1, 'fill-opacity': 0.1 }, svg);
+    el('path', { d: line, fill: 'none', stroke: C.s1, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+    const o = at(OURS), oy = yAt(o, tC);
+    el('circle', { cx: sx(OURS), cy: oy, r: 5, fill: C.s1, stroke: C.white, 'stroke-width': 2 }, svg);
+    const v = progress >= 1 ? AX[curveKey].long(o[curveKey]) : '';
+    txt(svg, sx(OURS) - 10, oy + 20, T('本周命中率 98.7%', 'this week 98.7%') + (v ? ' · ' + v : ''), { 'text-anchor': 'end', 'font-size': 12, fill: C.ink, 'font-weight': 650 });
+    document.getElementById('curve-cap').textContent = T(AX[curveKey].zh, AX[curveKey].en) + T('。横轴：缓存命中率。', '. x-axis: cache hit rate.');
+    // hover layer (settled state only)
+    if (progress >= 1) {
+      const cross = el('line', { y1: Tp, y2: H - B, stroke: C.axis, 'stroke-width': 1, visibility: 'hidden' }, svg);
+      const dot = el('circle', { r: 4, fill: C.s1, stroke: C.white, 'stroke-width': 2, visibility: 'hidden' }, svg);
+      const hit = el('rect', { x: L, y: Tp, width: W - L - R, height: H - Tp - B, fill: 'transparent', tabindex: 0 }, svg);
+      const set = h => {
+        hoverH = h;
+        if (h == null) { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); curveTip.hide(); return; }
+        const c = at(h), x = sx(h), y = sy(curveKey, c[curveKey]);
+        cross.setAttribute('x1', x); cross.setAttribute('x2', x); cross.setAttribute('visibility', 'visible');
+        dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('visibility', 'visible');
+        curveTip.show(x, y, T('缓存命中率 ', 'cache hit rate ') + (h * 100).toFixed(1) + '%', [
+          { color: C.s1, value: AX.M.long(c.M), label: T('上下文 Token / 周', 'context tokens / week') },
+          { color: C.s1, value: '$' + Math.round(c.usd), label: T('按 API 单价', 'at API prices') },
+        ]);
+      };
+      hit.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(); set(Math.min(0.999, Math.max(0.8, Math.round((0.8 + (e.clientX - r.left - L) / (W - L - R) * 0.2) * 1000) / 1000))); });
+      hit.addEventListener('pointerleave', () => set(null));
+      hit.addEventListener('focus', () => set(OURS)); hit.addEventListener('blur', () => set(null));
+    }
+  }
+  function switchCurve(key) {
+    if (key === curveKey && progress >= 1) return;
+    document.querySelectorAll('[data-curve]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.curve === key)));
+    fromKey = progress >= 1 ? curveKey : fromKey; curveKey = key; curveTip?.hide();
+    cancelAnimationFrame(raf);
+    if (reduce.matches) { fromKey = key; progress = 1; drawCurve(); return; }
+    const start = performance.now(), dur = 900;
+    progress = 0;
+    const step = now => {
+      progress = Math.min(1, (now - start) / dur);
+      if (progress >= 1) fromKey = curveKey;
+      drawCurve();
+      if (progress < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+  document.querySelectorAll('[data-curve]').forEach(b => b.addEventListener('click', () => switchCurve(b.dataset.curve)));
+
+  // ---- two-way sensitivity: cache hit rate × output/context ratio ----
+  const MO = (h, o) => 100 / (h * WT.r + (1 - h) * WT.w + o * WT.o);
+  const BINS = [250, 500, 750, 1000, 1250];
+  const RAMP = ['#cde2fb', '#86b6ef', '#3987e5', '#256abf', '#184f95', '#0d366b'];
+  const bin = v => { let i = 0; while (i < BINS.length && v >= BINS[i]) i++; return i; };
+  const fmtM = v => Math.round(v).toLocaleString('en') + 'M';
+  function drawHeat() {
+    const box = document.getElementById('heat-chart'); box.replaceChildren();
+    const W = box.clientWidth, H = Math.round(Math.min(340, Math.max(240, W * 0.55)));
+    const L = 48, R = 10, Tp = 10, B = 30, nx = 110, ny = 64;
+    const h0 = 0.9, h1 = 0.999, o0 = Math.log10(0.001), o1 = Math.log10(0.02);
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': T('缓存命中率与输出比例的二维敏感性热力图', 'Heatmap of weekly context tokens by cache hit rate and output ratio') }, box);
+    const sx = h => L + (h - h0) / (h1 - h0) * (W - L - R), sy = o => Tp + (1 - (Math.log10(o) - o0) / (o1 - o0)) * (H - Tp - B);
+    const cw = (W - L - R) / nx, ch = (H - Tp - B) / ny;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      const h = h0 + (i + 0.5) / nx * (h1 - h0), o = Math.pow(10, o0 + (j + 0.5) / ny * (o1 - o0));
+      el('rect', { x: (L + i * cw).toFixed(2), y: (Tp + (ny - 1 - j) * ch).toFixed(2), width: (cw + 1).toFixed(2), height: (ch + 1).toFixed(2), "shape-rendering": "crispEdges", fill: RAMP[bin(MO(h, o))] }, svg);
+    }
+    for (const h of [0.9, 0.92, 0.94, 0.96, 0.98, 1.0]) txt(svg, Math.min(sx(h), W - R - 12), H - 10, Math.round(h * 100) + '%', { 'text-anchor': 'middle', 'font-size': 11, fill: C.muted });
+    for (const o of [0.001, 0.002, 0.005, 0.01, 0.02]) txt(svg, L - 6, sy(o) + 4, (o * 100).toFixed(o < 0.01 ? 1 : 0) + '%', { 'text-anchor': 'end', 'font-size': 11, fill: C.muted });
+    const ox = sx(OURS), oy = sy(OR);
+    el('circle', { cx: ox, cy: oy, r: 6, fill: C.white, stroke: C.ink, 'stroke-width': 2 }, svg);
+    const lab = txt(svg, ox - 10, oy - 10, T('本周', 'this week'), { 'text-anchor': 'end', 'font-size': 12, 'font-weight': 650, fill: C.white, stroke: '#0d366b', 'stroke-width': 3, 'paint-order': 'stroke' });
+    const tip = tooltip(box);
+    const ring = el('rect', { width: cw, height: ch, fill: 'none', stroke: C.white, 'stroke-width': 1.5, visibility: 'hidden' }, svg);
+    const hit = el('rect', { x: L, y: Tp, width: W - L - R, height: H - Tp - B, fill: 'transparent', tabindex: 0 }, svg);
+    const show = (h, o) => {
+      const v = MO(h, o), i = Math.min(nx - 1, Math.floor((h - h0) / (h1 - h0) * nx)), j = Math.min(ny - 1, Math.floor((Math.log10(o) - o0) / (o1 - o0) * ny));
+      ring.setAttribute('x', L + i * cw); ring.setAttribute('y', Tp + (ny - 1 - j) * ch); ring.setAttribute('visibility', 'visible');
+      tip.show(sx(h), sy(o), T(`命中率 ${(h * 100).toFixed(1)}% · 输出比例 ${(o * 100).toFixed(2)}%`, `hit rate ${(h * 100).toFixed(1)}% · output ratio ${(o * 100).toFixed(2)}%`),
+        [{ color: RAMP[bin(v)], value: fmtM(v), label: T('上下文 Token / 周', 'context tokens / week') }]);
+    };
+    hit.addEventListener('pointermove', e => {
+      const r = svg.getBoundingClientRect();
+      const h = Math.min(h1, Math.max(h0, h0 + (e.clientX - r.left - L) / (W - L - R) * (h1 - h0)));
+      const o = Math.pow(10, Math.min(o1, Math.max(o0, o0 + (1 - (e.clientY - r.top - Tp) / (H - Tp - B)) * (o1 - o0))));
+      show(h, o);
+    });
+    hit.addEventListener('pointerleave', () => { tip.hide(); ring.setAttribute('visibility', 'hidden'); });
+    hit.addEventListener('focus', () => show(OURS, OR));
+    hit.addEventListener('blur', () => { tip.hide(); ring.setAttribute('visibility', 'hidden'); });
+    // legend + caption + table
+    const lg = document.getElementById('heat-legend'); lg.replaceChildren();
+    const edges = [0, ...BINS];
+    RAMP.forEach((c, k) => {
+      const s = document.createElement('span'); const i = document.createElement('i'); i.style.background = c; s.appendChild(i);
+      s.appendChild(document.createTextNode(k < BINS.length ? `${fmtM(edges[k])} – ${fmtM(BINS[k])}` : `≥ ${fmtM(BINS[k - 1])}`));
+      lg.appendChild(s);
+    });
+    document.getElementById('heat-cap').textContent = T('横轴：缓存命中率。纵轴：输出 Token 与上下文 Token 之比（对数刻度）。颜色：完整一周额度能覆盖的上下文 Token。',
+      'x-axis: cache hit rate. y-axis: output-to-context token ratio (log scale). Colour: context tokens a full week of quota covers.');
+    const hs = [0.9, 0.95, 0.98, OURS, 0.995], os = [0.002, OR, 0.006, 0.01, 0.02];
+    const th = document.querySelector('#heat-table thead'), tb = document.querySelector('#heat-table tbody');
+    th.replaceChildren(); tb.replaceChildren();
+    const hr = document.createElement('tr'); const c0 = document.createElement('th'); c0.textContent = T('输出比例 ＼ 命中率', 'output ratio \\ hit rate'); hr.appendChild(c0);
+    for (const h of hs) { const t = document.createElement('th'); t.textContent = (h * 100).toFixed(1) + '%'; hr.appendChild(t); }
+    th.appendChild(hr);
+    for (const o of os) {
+      const tr = document.createElement('tr'); const t0 = document.createElement('td'); t0.textContent = (o * 100).toFixed(2) + '%' + (o === OR ? T('（本周）', ' (this week)') : ''); tr.appendChild(t0);
+      for (const h of hs) { const td = document.createElement('td'); td.textContent = fmtM(MO(h, o)); tr.appendChild(td); }
+      tb.appendChild(tr);
+    }
+  }
+
+  // ---- cache-read weight per 5-hour window ----
+  const win = [['11-28', '06:30', 0.429], ['11-28', '11:30', 0.351], ['11-28', '16:30', 0.261], ['11-30', '06:10', 0.262], ['11-30', '11:10', 0.296], ['11-30', '16:10', 0.289], ['11-30', '21:10', 0.406], ['12-01', '02:10', 0.281], ['12-01', '12:10', 0.268], ['12-03', '06:40', 0.298]];
+  function drawStab() {
+    const box = document.getElementById('stab-chart'); box.replaceChildren();
+    const W = box.clientWidth, H = 180, L = 36, R = 8, Tp = 12, B = 40;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': 'Cache-read weight per 5-hour window' }, box);
+    const sx = i => L + (i + 0.5) / win.length * (W - L - R), sy = v => Tp + (1 - v / 0.5) * (H - Tp - B);
+    for (const t of [0, 0.1, 0.2, 0.3, 0.4, 0.5]) {
+      el('line', { x1: L, x2: W - R, y1: sy(t), y2: sy(t), stroke: t === 0 ? C.axis : C.grid, 'stroke-width': 1 }, svg);
+      txt(svg, L - 6, sy(t) + 4, t.toFixed(1), { 'text-anchor': 'end', 'font-size': 11, fill: C.muted });
+    }
+    el('line', { x1: L, x2: W - R, y1: sy(0.288), y2: sy(0.288), stroke: C.ink, 'stroke-width': 1, 'stroke-opacity': 0.6 }, svg);
+    txt(svg, L + 4, sy(0.288) - 6, T('全部周期合并拟合 0.288', 'pooled fit 0.288'), { 'font-size': 11, fill: C.muted });
+    const tip = tooltip(box), every = W < 520 ? 3 : 1;
+    win.forEach(([d, t, v], i) => {
+      el('circle', { cx: sx(i), cy: sy(v), r: 5, fill: C.s2, stroke: C.white, 'stroke-width': 2 }, svg);
+      if (i % every === 0) { txt(svg, sx(i), H - 22, d, { 'text-anchor': 'middle', 'font-size': 10, fill: C.muted }); txt(svg, sx(i), H - 9, t, { 'text-anchor': 'middle', 'font-size': 10, fill: C.muted }); }
+      const hit = el('rect', { x: sx(i) - 14, y: Tp, width: 28, height: H - Tp - B, fill: 'transparent', tabindex: 0 }, svg);
+      hover(hit, () => tip.show(sx(i), sy(v), `${d} ${t} UTC`, [{ color: C.s2, value: v.toFixed(3), label: T('% / 百万缓存读取 Token', '% per M cache reads') }]), () => tip.hide());
+    });
+  }
+
+  let first = true;
+  window.redrawCharts = () => { drawMeter(first); first = false; drawPrice(); fillCurveTable(); drawCurve(); drawHeat(); drawStab(); };
+  let rz; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(window.redrawCharts); });
+})();
+
+
+const languageMeta={
+  zh:{htmlLang:'zh-CN',title:'claude-code-analytics · 2026-11-30',description:'对一个只使用 Claude Code、全程使用 Opus 5.5 的账号做了一周的额度消耗记录与分析：缓存读取约占本周已用额度的 36%。'},
+  en:{htmlLang:'en',title:'claude-code-analytics · 2026-11-30',description:'One week of quota logging on an account that runs only Claude Code on Opus 5.5: cache reads took about 36% of the quota used.'}
+};
+function applyLanguage(lang){
+  if(!languageMeta[lang]) lang='zh';
+  const meta=languageMeta[lang];
+  document.documentElement.dataset.uiLang=lang;
+  document.documentElement.lang=meta.htmlLang;
+  const d=document.querySelector('meta[name="description"]'); if(d) d.setAttribute('content',meta.description);
+  document.querySelector('.topline').setAttribute('aria-label',lang==='zh'?'面包屑':'Breadcrumb');
+  document.querySelector('.toc-dock').setAttribute('aria-label',lang==='zh'?'页面目录':'Table of contents');
+  document.querySelectorAll('[data-label-zh][data-label-en]').forEach(a=>{
+    const label=a.dataset[lang==='zh'?'labelZh':'labelEn'];
+    a.setAttribute('aria-label',label);a.setAttribute('title',label);
+    if(a.closest('.toc-panel')) a.textContent=label;
+  });
+  document.querySelectorAll('[data-lang-set]').forEach(btn=>{
+    const active=btn.dataset.langSet===lang;
+    btn.classList.toggle('active',active);btn.setAttribute('aria-pressed',String(active));
+  });
+  try{localStorage.setItem('cca-report-lang',lang)}catch{}
+  if(window.redrawCharts) window.redrawCharts();
+}
+document.querySelectorAll('[data-lang-set]').forEach(btn=>btn.addEventListener('click',()=>applyLanguage(btn.dataset.langSet)));
+let initialLanguage='zh';
+try{initialLanguage=localStorage.getItem('cca-report-lang')||'zh'}catch{}
+const forced=new URLSearchParams(location.search).get('lang');
+if(forced) initialLanguage=forced;
+const allLinks=[...document.querySelectorAll('.toc-rail a, .toc-panel a')];
+const ids=[...new Set(allLinks.map(a=>a.getAttribute('href')).filter(Boolean))];
+const sections=ids.map(id=>document.querySelector(id)).filter(Boolean);
+const setActive=id=>allLinks.forEach(a=>a.classList.toggle('active',a.getAttribute('href')===id));
+const io=new IntersectionObserver(entries=>{
+  const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top);
+  if(visible[0]) setActive('#'+visible[0].target.id);
+},{rootMargin:'-15% 0px -72% 0px',threshold:[0,.1,.5]});
+sections.forEach(s=>io.observe(s));
+setActive('#week');
+
+applyLanguage(initialLanguage);</script>
+</body>
+</html>

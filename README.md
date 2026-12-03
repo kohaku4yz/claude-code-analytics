@@ -4,6 +4,13 @@
 
 CLI tools to analyze your [Claude Code](https://docs.anthropic.com/en/docs/claude-code) usage — session costs, token efficiency, and interaction overhead.
 
+## Weekly reports
+
+How much subscription quota each token type really uses, fitted from statusline quota logs:
+**[kohaku4yz.github.io/claude-code-analytics](https://kohaku4yz.github.io/claude-code-analytics/)** (中文 / English)
+
+- [2026-11-30](https://kohaku4yz.github.io/claude-code-analytics/reports/2026-11-30/): cache reads are not free. They took about 36% of the quota used that week.
+
 Ever wondered how much your Claude Code sessions actually cost Anthropic? Now you can find out.
 
 ## Tools
@@ -37,7 +44,7 @@ $ python3 cost.py
 --model MODEL    Override model: opus, sonnet, haiku, fable (default: auto-detect)
 --plan PLAN      Subscription: pro ($20) or max ($100) (default: pro)
 --tz-offset N    UTC offset in hours (e.g., 9 for JST, -5 for EST)
---no-cache-read  Price cache-read tokens at $0 (subscription-style accounting)
+--no-cache-read  Price cache-read tokens at $0 (older assumption; see the weekly report: cache reads do use quota)
 -v, --verbose    Show top 10 most expensive sessions
 --json           Output as JSON
 ```
@@ -97,7 +104,7 @@ Claude Code stores session transcripts as JSONL files in `~/.claude/projects/`. 
 }
 ```
 
-The cost calculator applies the published API pricing to these token counts. Since Claude Code subscriptions (Pro/Max) include unlimited usage, the "cost" represents how much Anthropic subsidizes your usage beyond the subscription fee.
+The cost calculator applies the published API pricing to these token counts. Claude Code subscriptions (Pro/Max) are not billed per token; they have 5-hour and weekly usage limits instead. The "cost" here is what the same usage would cost at API prices. The weekly reports estimate how much of the limits each token type uses.
 
 ## Pricing Reference
 
